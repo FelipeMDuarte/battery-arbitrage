@@ -1,0 +1,106 @@
+# Battery arbitrage
+
+This Python package schedules a price-taking battery across two wholesale electricity
+markets. It uses a mixed-integer model (PuLP and HiGHS) that makes a separate decision
+every half hour in Market 1 and commits the same power for the full hour in Market 2.
+The model tracks stored energy, charging and discharging losses, and shared power
+limits. It optimises seven days at a time and carries the remaining energy forward.
+On the supplied 2018–2020 prices, the schedule earns £209,998 in gross arbitrage.
+
+## Setup and run
+
+Run these commands from the project root with Python 3.12 or newer. The reference
+results were run with Python 3.13, PuLP 4.3.1 and HiGHS 1.16.0.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe examples/02_tres_anos.py
+.\.venv\Scripts\python.exe -m pytest
+```
+
+On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.exe`.
+Allow a few minutes for the three-year run.
+
+| Year | Market 1 | Market 2 | Gross arbitrage |
+|---|---:|---:|---:|
+| 2018 | −£114,804 | £182,629 | £67,824 |
+| 2019 | −£103,870 | £168,693 | £64,823 |
+| 2020 | −£78,618 | £155,968 | £77,350 |
+| Total | | | £209,998 |
+
+Figures are rounded independently. Gross arbitrage is the cash received for selling
+power minus the cash paid to buy it. The model includes energy losses and excludes
+capital costs, fixed operating costs and degradation.
+
+Some trades earn exactly the same in either market. The solver can then split them
+between markets in more than one way, so the Market 1 and Market 2 columns may differ
+slightly between runs or solver versions. The yearly totals don't change.
+
+## Dispatch model
+
+The battery starts empty. In each half hour, the solver sums the power committed in
+both markets before applying the charge or discharge limit. A binary variable selects
+which direction is allowed and the energy balance keeps the battery between zero and
+4 MWh. An hourly Market 2 decision uses the same power in both half hours and counts
+towards the battery's limits in both.
+
+The seven-day blocks shorten the solve. Each block receives the previous block's
+ending energy, but sees only its own prices and assigns no value to energy left at
+its end. It can therefore miss a profitable trade across the boundary. The test
+`test_short_windows_can_miss_a_trade_across_days` shows a two-day example that earns
+£99 when solved together and £0 with separate daily blocks.
+
+## Data and package usage
+
+`dados/precos_mercados.csv` contains one row per half hour. `load_prices` fills a blank
+Market 2 price on the second half hour from its hour's price and ignores any other
+columns. The dispatch functions require consecutive half hours, a start on the hour,
+and a single Market 2 price for each complete hour. Prices are in £/MWh and can be
+negative.
+
+The CSVs were converted from the supplied spreadsheets. At the start of British
+Summer Time, the original sheet labelled the 01:00 and 01:30 rows as 02:00 and 02:30.
+Those labels were corrected by row position. The battery CSV describes its two 5%
+efficiency values as energy lost, so `load_battery` converts them to 95% efficiency.
+
+```python
+from battery_arbitrage import load_battery, load_prices, optimise
+
+battery = load_battery("dados/regras_bateria.csv")
+prices = load_prices("dados/precos_mercados.csv").loc["2018-01"]
+schedule = optimise(battery, prices)
+print(schedule["profit_gbp"].sum())
+```
+
+The schedule reports power traded in each market in MW, stored energy at the end of
+each half hour in MWh, and the cash result in pounds. To model a different battery,
+pass your own `Battery` with capacity, charge and discharge limits, and efficiencies.
+`Battery` rejects a capacity that is not positive, negative power limits and
+efficiencies outside the range from 0 to 1.
+
+To value a schedule at other prices, such as a plan made from a forecast, call
+`profit_per_period(schedule, prices)`. Both tables must cover the same timestamps.
+
+## Other examples
+
+- `examples/01_uma_semana.py` shows the first week's result and the first day's trades.
+- `examples/03_com_previsao.py` plans January 2019 using prices from the previous week,
+  then values the schedule at observed prices. It earns £2,736.87, or 55% of the
+  £4,969.01 benchmark from running the same block optimiser with observed prices.
+- `examples/04_pulp_vs_dp.py` compares the block model with dynamic programming. Run
+  it with the same Python interpreter as the main example.
+
+Dynamic programming tries a grid of stored-energy levels over the full three years.
+For each hour it keeps the best result that reaches each level, then reconstructs
+the schedule from the best final state. The grid includes the battery's exact capacity.
+
+| Method | Gross arbitrage |
+|---|---:|
+| PuLP + HiGHS, seven-day blocks | £209,998 |
+| Dynamic programming, 0.1 MWh grid | £207,587 |
+| Dynamic programming, 0.05 MWh grid | £210,774 |
+
+A finer grid allows more energy levels and takes longer to solve. The 0.05 MWh grid
+can beat the block model because it considers trades across the full horizon. The
+comparison does not establish the global optimum with continuous energy levels.

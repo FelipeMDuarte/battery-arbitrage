@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "battery-arbitrage"
+version = "0.1.0"
+description = "Otimização de uma bateria que faz arbitragem em dois mercados de energia"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "pulp>=4.3,<5",
+    "highspy>=1.16,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[tool.setuptools]
+packages = ["battery_arbitrage"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
