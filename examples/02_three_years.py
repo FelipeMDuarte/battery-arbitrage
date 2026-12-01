@@ -3,8 +3,8 @@
 from battery_arbitrage import load_battery, load_prices, optimise
 from battery_arbitrage.prices import HOURS_PER_PERIOD
 
-battery = load_battery("dados/regras_bateria.csv")
-prices = load_prices("dados/precos_mercados.csv")
+battery = load_battery("data/battery_parameters.csv")
+prices = load_prices("data/market_prices.csv")
 
 schedule = optimise(battery, prices)
 

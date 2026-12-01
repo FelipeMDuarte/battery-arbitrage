@@ -15,7 +15,7 @@ results were run with Python 3.13, PuLP 4.3.1 and HiGHS 1.16.0.
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.\.venv\Scripts\python.exe examples/02_tres_anos.py
+.\.venv\Scripts\python.exe examples/02_three_years.py
 .\.venv\Scripts\python.exe -m pytest
 ```
 
@@ -45,15 +45,15 @@ which direction is allowed and the energy balance keeps the battery between zero
 4 MWh. An hourly Market 2 decision uses the same power in both half hours and counts
 towards the battery's limits in both.
 
-The seven-day blocks shorten the solve. Each block receives the previous block's
+The seven-day windows shorten the solve. Each window receives the previous window's
 ending energy, but sees only its own prices and assigns no value to energy left at
 its end. It can therefore miss a profitable trade across the boundary. The test
 `test_short_windows_can_miss_a_trade_across_days` shows a two-day example that earns
-£99 when solved together and £0 with separate daily blocks.
+£99 when solved together and £0 with separate daily windows.
 
 ## Data and package usage
 
-`dados/precos_mercados.csv` contains one row per half hour. `load_prices` fills a blank
+`data/market_prices.csv` contains one row per half hour. `load_prices` fills a blank
 Market 2 price on the second half hour from its hour's price and ignores any other
 columns. The dispatch functions require consecutive half hours, a start on the hour,
 and a single Market 2 price for each complete hour. Prices are in £/MWh and can be
@@ -61,14 +61,15 @@ negative.
 
 The CSVs were converted from the supplied spreadsheets. At the start of British
 Summer Time, the original sheet labelled the 01:00 and 01:30 rows as 02:00 and 02:30.
-Those labels were corrected by row position. The battery CSV describes its two 5%
-efficiency values as energy lost, so `load_battery` converts them to 95% efficiency.
+Those labels were corrected by row position. `data/battery_parameters.csv` gives both
+efficiency values as energy lost (5%), so `load_battery` converts them to 95%
+efficiency.
 
 ```python
 from battery_arbitrage import load_battery, load_prices, optimise
 
-battery = load_battery("dados/regras_bateria.csv")
-prices = load_prices("dados/precos_mercados.csv").loc["2018-01"]
+battery = load_battery("data/battery_parameters.csv")
+prices = load_prices("data/market_prices.csv").loc["2018-01"]
 schedule = optimise(battery, prices)
 print(schedule["profit_gbp"].sum())
 ```
@@ -84,11 +85,11 @@ To value a schedule at other prices, such as a plan made from a forecast, call
 
 ## Other examples
 
-- `examples/01_uma_semana.py` shows the first week's result and the first day's trades.
-- `examples/03_com_previsao.py` plans January 2019 using prices from the previous week,
+- `examples/01_one_week.py` shows the first week's result and the first day's trades.
+- `examples/03_with_prediction.py` plans January 2019 using prices from the previous week,
   then values the schedule at observed prices. It earns £2,736.87, or 55% of the
-  £4,969.01 benchmark from running the same block optimiser with observed prices.
-- `examples/04_pulp_vs_dp.py` compares the block model with dynamic programming. Run
+  £4,969.01 benchmark from running the same seven-day optimiser with observed prices.
+- `examples/04_pulp_vs_dp.py` compares the seven-day model with dynamic programming. Run
   it with the same Python interpreter as the main example.
 
 Dynamic programming tries a grid of stored-energy levels over the full three years.
@@ -97,10 +98,10 @@ the schedule from the best final state. The grid includes the battery's exact ca
 
 | Method | Gross arbitrage |
 |---|---:|
-| PuLP + HiGHS, seven-day blocks | £209,998 |
+| PuLP + HiGHS, seven-day windows | £209,998 |
 | Dynamic programming, 0.1 MWh grid | £207,587 |
 | Dynamic programming, 0.05 MWh grid | £210,774 |
 
 A finer grid allows more energy levels and takes longer to solve. The 0.05 MWh grid
-can beat the block model because it considers trades across the full horizon. The
+can beat the seven-day model because it considers trades across the full horizon. The
 comparison does not establish the global optimum with continuous energy levels.

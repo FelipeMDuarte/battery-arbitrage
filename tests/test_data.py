@@ -19,8 +19,8 @@ both_solvers = pytest.mark.parametrize("solve", [optimise, optimise_dp])
 
 
 def test_project_data_files_load():
-    load_battery("dados/regras_bateria.csv")
-    load_prices("dados/precos_mercados.csv")
+    load_battery("data/battery_parameters.csv")
+    load_prices("data/market_prices.csv")
 
 
 def test_battery_file_losses_become_efficiencies():

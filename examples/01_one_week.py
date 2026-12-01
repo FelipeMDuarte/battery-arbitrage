@@ -1,7 +1,7 @@
 from battery_arbitrage import load_battery, load_prices, optimise
 
-battery = load_battery("dados/regras_bateria.csv")
-prices = load_prices("dados/precos_mercados.csv").loc["2018-01-01":"2018-01-07"]
+battery = load_battery("data/battery_parameters.csv")
+prices = load_prices("data/market_prices.csv").loc["2018-01-01":"2018-01-07"]
 
 schedule = optimise(battery, prices)
 

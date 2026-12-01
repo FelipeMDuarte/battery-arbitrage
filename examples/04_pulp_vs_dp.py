@@ -4,8 +4,8 @@ import time
 
 from battery_arbitrage import load_battery, load_prices, optimise, optimise_dp
 
-battery = load_battery("dados/regras_bateria.csv")
-prices = load_prices("dados/precos_mercados.csv")
+battery = load_battery("data/battery_parameters.csv")
+prices = load_prices("data/market_prices.csv")
 
 runs = {
     "PuLP, 7-day windows": lambda: optimise(battery, prices),

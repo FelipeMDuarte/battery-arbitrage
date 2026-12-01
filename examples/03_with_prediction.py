@@ -8,8 +8,8 @@ import pandas as pd
 
 from battery_arbitrage import load_battery, load_prices, optimise, profit_per_period
 
-battery = load_battery("dados/regras_bateria.csv")
-prices = load_prices("dados/precos_mercados.csv")
+battery = load_battery("data/battery_parameters.csv")
+prices = load_prices("data/market_prices.csv")
 
 real_prices = prices.loc["2019-01"]
 forecast = prices.shift(freq=pd.Timedelta(days=7)).loc[real_prices.index]

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "battery-arbitrage"
 version = "0.1.0"
-description = "Otimização de uma bateria que faz arbitragem em dois mercados de energia"
+description = "Battery arbitrage across two electricity markets, solved with PuLP/HiGHS and with dynamic programming"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

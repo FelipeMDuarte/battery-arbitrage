@@ -6,4 +6,4 @@ from battery_arbitrage.prices import PERIODS_PER_DAY
 
 @pytest.fixture(scope="session")
 def first_week():
-    return load_prices("dados/precos_mercados.csv").iloc[: 7 * PERIODS_PER_DAY]
+    return load_prices("data/market_prices.csv").iloc[: 7 * PERIODS_PER_DAY]
