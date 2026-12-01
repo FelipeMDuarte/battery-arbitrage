@@ -1,25 +1,38 @@
 # Battery arbitrage
 
-This Python package schedules a price-taking battery across two wholesale electricity
-markets. It uses a mixed-integer model (PuLP and HiGHS) that makes a separate decision
-every half hour in Market 1 and commits the same power for the full hour in Market 2.
-The model tracks stored energy, charging and discharging losses, and shared power
-limits. It optimises seven days at a time and carries the remaining energy forward.
-On the supplied 2018–2020 prices, the schedule earns £209,998 in gross arbitrage.
+This Python package schedules a price-taking battery across two electricity markets.
+It uses a mixed-integer model (PuLP and HiGHS) that makes a separate decision every
+half hour in Market 1 and commits the same power for the full hour in Market 2. The
+model tracks stored energy, charging and discharging losses, and shared power limits.
+It optimises `days_per_window` days at a time, 7 by default, and carries the
+remaining energy forward. On the supplied 2018–2020 prices, the schedule earns
+£209,998 in gross arbitrage.
+
+## About this project
+
+The project has two approaches to the solution: one uses a solver and the other uses
+dynamic programming. Initially, I made the second one just to check the results of the
+model, because I doubted them. Later, it helped me understand why it could get better
+results than the seven-day solver while running much faster than the solver with a
+big window, so I decided to keep both, hoping the comparison would be interesting.
+
+I left the battery's lifetime and degradation out of the final approach. I tested with
+them, and the battery did not pay for its costs. Making it worth using also made
+everything much more complicated.
 
 ## Setup and run
 
 Run these commands from the project root with Python 3.12 or newer. The reference
 results were run with Python 3.13, PuLP 4.3.1 and HiGHS 1.16.0.
 
-```powershell
+```bash
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-.\.venv\Scripts\python.exe examples/02_three_years.py
-.\.venv\Scripts\python.exe -m pytest
+.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python examples/02_three_years.py
+.venv/bin/python -m pytest
 ```
 
-On macOS or Linux, use `.venv/bin/python` in place of `.\.venv\Scripts\python.exe`.
+On Windows, use `.\.venv\Scripts\python.exe` instead of `.venv/bin/python`.
 Allow a few minutes for the three-year run.
 
 | Year | Market 1 | Market 2 | Gross arbitrage |
@@ -86,9 +99,12 @@ To value a schedule at other prices, such as a plan made from a forecast, call
 ## Other examples
 
 - `examples/01_one_week.py` shows the first week's result and the first day's trades.
-- `examples/03_with_prediction.py` plans January 2019 using prices from the previous week,
-  then values the schedule at observed prices. It earns £2,736.87, or 55% of the
-  £4,969.01 benchmark from running the same seven-day optimiser with observed prices.
+- `examples/03_with_prediction.py` plans January 2019 one day at a time. Each half
+  hour's forecast is the average price of the same half hour over the previous four
+  weeks. Valued at observed prices, the plan earns £3,470.20, or 70% of the £4,969.01
+  benchmark from running the seven-day optimiser with observed prices. Using only last
+  week's price instead earns 55%. Change `weeks_of_history` and `real_prices` in the
+  script to try other history lengths and periods.
 - `examples/04_pulp_vs_dp.py` compares the seven-day model with dynamic programming. Run
   it with the same Python interpreter as the main example.
 
