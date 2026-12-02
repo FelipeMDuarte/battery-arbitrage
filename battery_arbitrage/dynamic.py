@@ -29,10 +29,11 @@ class _Grid:
     levels_mwh: np.ndarray
     # Power to move [from level, to level] in half an hour: + sells, - buys.
     power_mw: np.ndarray
-    # The next four line up with [start level, middle level, end level].
+    # The rest line up with [start level, middle level, end level].
     first_half_mw: np.ndarray
     second_half_mw: np.ndarray
     shared_mw: np.ndarray
+    wear_gbp: np.ndarray
     impossible_path_penalty: np.ndarray  # 0, or -inf when a half hour breaks a limit
 
 
@@ -45,7 +46,7 @@ def optimise_dp(
     grid = _build_grid(battery, step_mwh)
     best_path_by_level, best_end_level = _search_best_paths(grid, prices)
     path = _trace_path(best_path_by_level, best_end_level)
-    return build_schedule(prices, _dispatch_from_path(grid, path, prices))
+    return build_schedule(prices, _dispatch_from_path(grid, path, prices), battery)
 
 
 def _validate_step(step_mwh: float) -> None:
@@ -59,12 +60,14 @@ def _build_grid(battery: Battery, step_mwh: float) -> _Grid:
     first_half_mw = power_mw[:, :, None]
     second_half_mw = power_mw[None, :, :]
     both_halves_within_limits = within_limits[:, :, None] & within_limits[None, :, :]
+    wear_gbp = _wear_between_levels(battery, levels_mwh)
     return _Grid(
         levels_mwh=levels_mwh,
         power_mw=power_mw,
         first_half_mw=first_half_mw,
         second_half_mw=second_half_mw,
         shared_mw=_shared_power(first_half_mw, second_half_mw),
+        wear_gbp=wear_gbp[:, :, None] + wear_gbp[None, :, :],
         impossible_path_penalty=np.where(both_halves_within_limits, 0.0, -np.inf),
     )
 
@@ -84,6 +87,12 @@ def _power_between_levels(battery: Battery, levels_mwh: np.ndarray):
     within_charge_limit = buy_mw <= battery.max_charge_mw + LIMIT_TOLERANCE_MW
     within_discharge_limit = sell_mw <= battery.max_discharge_mw + LIMIT_TOLERANCE_MW
     return sell_mw - buy_mw, within_charge_limit & within_discharge_limit
+
+
+def _wear_between_levels(battery: Battery, levels_mwh: np.ndarray) -> np.ndarray:
+    """Wear cost to move from one level to another: only discharging wears."""
+    discharged_mwh = np.maximum(levels_mwh[:, None] - levels_mwh[None, :], 0)
+    return discharged_mwh * battery.wear_gbp_per_mwh
 
 
 def _shared_power(first_half_mw, second_half_mw):
@@ -123,8 +132,8 @@ def _path_profit_for_hour(grid: _Grid, hour_prices: np.ndarray) -> np.ndarray:
     )
     premium_per_mw = _market2_premium_per_mw(price_market2, price_first, price_second)
     market2_extra_rate = _market2_power(grid.shared_mw, premium_per_mw) * premium_per_mw
-    profit = HOURS_PER_PERIOD * (market1_cash_rate + market2_extra_rate)
-    return profit + grid.impossible_path_penalty
+    cash = HOURS_PER_PERIOD * (market1_cash_rate + market2_extra_rate)
+    return cash - grid.wear_gbp + grid.impossible_path_penalty
 
 
 def _search_best_paths(grid: _Grid, prices: pd.DataFrame):

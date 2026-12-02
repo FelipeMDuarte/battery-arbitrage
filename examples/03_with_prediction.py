@@ -25,7 +25,7 @@ forecast = pd.concat(past_weeks).groupby(level=0).mean().loc[real_prices.index]
 plan = optimise(battery, forecast, days_per_window=1)
 
 expected = plan["profit_gbp"].sum()
-realised = profit_per_period(plan, real_prices).sum()
+realised = profit_per_period(plan, real_prices, battery).sum()
 benchmark = optimise(battery, real_prices)["profit_gbp"].sum()
 
 print(f"Expected profit from the forecast:  £{expected:,.2f}")

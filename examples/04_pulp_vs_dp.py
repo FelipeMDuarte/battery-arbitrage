@@ -1,4 +1,4 @@
-"""Compares PuLP with dynamic programming on all three years (about 4 minutes)."""
+"""Compares PuLP with dynamic programming on all three years (about 4 minutes, mostly the 0.05 MWh grid)."""
 
 import time
 

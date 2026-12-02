@@ -3,10 +3,10 @@
 This Python package schedules a price-taking battery across two electricity markets.
 It uses a mixed-integer model (PuLP and HiGHS) that makes a separate decision every
 half hour in Market 1 and commits the same power for the full hour in Market 2. The
-model tracks stored energy, charging and discharging losses, and shared power limits.
-It optimises `days_per_window` days at a time, 7 by default, and carries the
-remaining energy forward. On the supplied 2018–2020 prices, the schedule earns
-£209,998 in gross arbitrage.
+model tracks stored energy, charging and discharging losses, shared power limits and
+the wear of each cycle. It optimises `days_per_window` days at a time, 7 by default,
+and carries the remaining energy forward. On the supplied 2018–2020 prices, the
+schedule earns £54,006 after wear.
 
 ## About this project
 
@@ -16,9 +16,19 @@ model, because I doubted them. Later, it helped me understand why it could get b
 results than the seven-day solver while running much faster than the solver with a
 big window, so I decided to keep both, hoping the comparison would be interesting.
 
-I left the battery's lifetime and degradation out of the final approach. I tested with
-them, and the battery did not pay for its costs. Making it worth using also made
-everything much more complicated.
+## Battery wear
+
+Each MWh taken out of storage costs £25 of wear: the £500,000 capex spread over the
+5,000-cycle life of the 4 MWh battery. Without it, the schedule cycled more than three
+times a day for an average margin of about £16 per MWh sold, and would have used up its
+cycle life in about four years. With it, the battery only trades when the spread also
+pays for the wear, and cycles about 240 times a year.
+
+The battery still doesn't pay back. It earns about £42,000 a year in cash, or about
+£420,000 over its 10-year life, against £500,000 of capex and £5,000 a year of fixed
+costs. At 240 cycles a year it reaches the end of its calendar life with about half
+its cycles unused, so £25/MWh overstates the wear and a lower cost would trade more.
+The 0.001% capacity loss per cycle, about 2.4% over 10 years, is left out.
 
 ## Setup and run
 
@@ -33,18 +43,22 @@ python -m venv .venv
 ```
 
 On Windows, use `.\.venv\Scripts\python.exe` instead of `.venv/bin/python`.
-Allow a few minutes for the three-year run.
+The three-year run takes about 20 seconds.
 
-| Year | Market 1 | Market 2 | Gross arbitrage |
-|---|---:|---:|---:|
-| 2018 | −£114,804 | £182,629 | £67,824 |
-| 2019 | −£103,870 | £168,693 | £64,823 |
-| 2020 | −£78,618 | £155,968 | £77,350 |
-| Total | | | £209,998 |
+| Year | Market 1 | Market 2 | Wear | Profit | Cycles |
+|---|---:|---:|---:|---:|---:|
+| 2018 | −£31,013 | £75,518 | −£25,955 | £18,550 | 260 |
+| 2019 | −£16,510 | £51,331 | −£21,459 | £13,362 | 215 |
+| 2020 | −£9,701 | £56,175 | −£24,380 | £22,094 | 244 |
+| Total | | | | £54,006 | |
 
-Figures are rounded independently. Gross arbitrage is the cash received for selling
-power minus the cash paid to buy it. The model includes energy losses and excludes
-capital costs, fixed operating costs and degradation.
+Figures are rounded independently. The market columns are the cash received for
+selling power minus the cash paid to buy it. Capex and fixed operating costs are not
+deducted.
+
+Market 2 is on average £3.51/MWh above the hourly Market 1 price and higher in 80% of
+hours, so the battery buys 85% of its energy in Market 1 and sells 96% in Market 2.
+That is why Market 1 shows a cost and Market 2 the income.
 
 Some trades earn exactly the same in either market. The solver can then split them
 between markets in more than one way, so the Market 1 and Market 2 columns may differ
@@ -88,22 +102,22 @@ print(schedule["profit_gbp"].sum())
 ```
 
 The schedule reports power traded in each market in MW, stored energy at the end of
-each half hour in MWh, and the cash result in pounds. To model a different battery,
-pass your own `Battery` with capacity, charge and discharge limits, and efficiencies.
-`Battery` rejects a capacity that is not positive, negative power limits and
-efficiencies outside the range from 0 to 1.
+each half hour in MWh, the wear and the profit after wear in pounds. To model a
+different battery, pass your own `Battery` with capacity, charge and discharge limits,
+efficiencies and cost per cycle. `Battery` rejects a capacity that is not positive,
+negative power limits or cycle cost and efficiencies outside the range from 0 to 1.
 
 To value a schedule at other prices, such as a plan made from a forecast, call
-`profit_per_period(schedule, prices)`. Both tables must cover the same timestamps.
+`profit_per_period(schedule, prices, battery)`. Both tables must cover the same timestamps.
 
 ## Other examples
 
 - `examples/01_one_week.py` shows the first week's result and the first day's trades.
 - `examples/03_with_prediction.py` plans January 2019 one day at a time. Each half
   hour's forecast is the average price of the same half hour over the previous four
-  weeks. Valued at observed prices, the plan earns £3,470.20, or 70% of the £4,969.01
-  benchmark from running the seven-day optimiser with observed prices. Using only last
-  week's price instead earns 55%. Change `weeks_of_history` and `real_prices` in the
+  weeks. Valued at observed prices, the plan earns £520.42 after wear, or 30% of the
+  £1,726.08 benchmark from running the seven-day optimiser with observed prices. Using
+  only last week's price instead earns 17%. Change `weeks_of_history` and `real_prices` in the
   script to try other history lengths and periods.
 - `examples/04_pulp_vs_dp.py` compares the seven-day model with dynamic programming. Run
   it with the same Python interpreter as the main example.
@@ -112,12 +126,12 @@ Dynamic programming tries a grid of stored-energy levels over the full three yea
 For each hour it keeps the best result that reaches each level, then reconstructs
 the schedule from the best final state. The grid includes the battery's exact capacity.
 
-| Method | Gross arbitrage |
+| Method | Profit after wear |
 |---|---:|
-| PuLP + HiGHS, seven-day windows | £209,998 |
-| Dynamic programming, 0.1 MWh grid | £207,587 |
-| Dynamic programming, 0.05 MWh grid | £210,774 |
+| PuLP + HiGHS, seven-day windows | £54,006 |
+| Dynamic programming, 0.1 MWh grid | £54,330 |
+| Dynamic programming, 0.05 MWh grid | £55,147 |
 
-A finer grid allows more energy levels and takes longer to solve. The 0.05 MWh grid
-can beat the seven-day model because it considers trades across the full horizon. The
+A finer grid allows more energy levels and takes longer to solve. Both grids beat the
+seven-day model because they consider trades across the full horizon. The
 comparison does not establish the global optimum with continuous energy levels.

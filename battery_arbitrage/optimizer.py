@@ -67,19 +67,29 @@ class _WindowModel:
 
         self._add_power_limits()
         self._add_energy_balance()
+        # self._add_daily_cycle_limit(4)
         self.model += self._total_profit()
 
     def solve(self) -> pd.DataFrame:
         status = self.model.solve(pulp.HiGHS(msg=False)).status
         if status != pulp.LpSolveStatus.Optimal:
             raise RuntimeError(f"the solver found no solution: {status.name}")
-        return build_schedule(self.prices, self._dispatch())
+        return build_schedule(self.prices, self._dispatch(), self.battery)
 
     def _bought_mw(self, period: int):
         return self.buy_market1[period] + self.buy_market2[_hour_of(period)]
 
     def _sold_mw(self, period: int):
         return self.sell_market1[period] + self.sell_market2[_hour_of(period)]
+
+    def _add_daily_cycle_limit(self, cycles_per_day: float) -> None:
+        periods = pd.Series(self.half_hours, index=self.prices.index)
+        for _, day in periods.groupby(self.prices.index.date):
+            taken_out_mwh = pulp.lpSum(
+                self._sold_mw(p) * HOURS_PER_PERIOD / self.battery.discharge_efficiency
+                for p in day
+            )
+            self.model += taken_out_mwh <= cycles_per_day * self.battery.capacity_mwh
 
     def _add_power_limits(self) -> None:
         # is_charging stops the battery buying in one market and selling in the other
@@ -104,15 +114,19 @@ class _WindowModel:
     def _total_profit(self):
         price_market1 = self.prices["market1"].to_list()
         price_market2 = self.prices["market2"].iloc[::PERIODS_PER_HOUR].to_list()
-        cash_rates = []
+        wear_per_mwh_sold = (
+            self.battery.wear_gbp_per_mwh / self.battery.discharge_efficiency
+        )
+        profit_rates = []
         for period in self.half_hours:
             hour = _hour_of(period)
             net_market1_mw = self.sell_market1[period] - self.buy_market1[period]
             net_market2_mw = self.sell_market2[hour] - self.buy_market2[hour]
             market1_cash_rate = price_market1[period] * net_market1_mw
             market2_cash_rate = price_market2[hour] * net_market2_mw
-            cash_rates.append(market1_cash_rate + market2_cash_rate)
-        return HOURS_PER_PERIOD * pulp.lpSum(cash_rates)
+            wear_rate = wear_per_mwh_sold * self._sold_mw(period)
+            profit_rates.append(market1_cash_rate + market2_cash_rate - wear_rate)
+        return HOURS_PER_PERIOD * pulp.lpSum(profit_rates)
 
     def _dispatch(self) -> pd.DataFrame:
         hours = [_hour_of(period) for period in self.half_hours]

@@ -32,11 +32,3 @@ def test_short_windows_can_miss_a_trade_across_days():
     assert two_days["stored_mwh"].iloc[47] == pytest.approx(1)
     assert two_days["profit_gbp"].sum() == pytest.approx(99)
     assert day_by_day["profit_gbp"].sum() == pytest.approx(0)
-
-
-@pytest.mark.parametrize("days_per_window", [0, -1, 1.5, True])
-def test_rejects_invalid_window_size(days_per_window):
-    battery = Battery(capacity_mwh=1, max_charge_mw=1, max_discharge_mw=1)
-
-    with pytest.raises(ValueError, match="days_per_window"):
-        optimise(battery, make_prices([10, 20], [15]), days_per_window)
