@@ -9,7 +9,7 @@ from .schedule import build_schedule
 
 
 def optimise(
-    battery: Battery, prices: pd.DataFrame, days_per_window: int = 7
+    battery: Battery, prices: pd.DataFrame, days_per_window: int = 30
 ) -> pd.DataFrame:
     """Optimise window by window, carrying the energy left in one window to the next."""
     validate_prices(prices)
