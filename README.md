@@ -80,9 +80,10 @@ which direction is allowed and the energy balance keeps the battery between zero
 4 MWh. An hourly Market 2 decision uses the same power in both half hours and counts
 towards the battery's limits in both.
 
-The windows keep each solve small: solving a whole year at once takes more than ten
-minutes. Each window receives the previous window's ending energy, but sees only its
-own prices and assigns no value to energy left at its end. It can therefore miss a
+The windows keep each solve small. At £40 a cycle, solving the three years in a
+single window takes about 80 seconds and earns only 0.04% more than 30-day windows,
+which take about 25 seconds. Each window receives the previous window's ending
+energy, but sees only its own prices and assigns no value to energy left at its end. It can therefore miss a
 profitable trade across the boundary. The test
 `test_short_windows_can_miss_a_trade_across_days` shows a two-day example that earns
 £99 when solved together and £0 with separate daily windows. Over the three years,
